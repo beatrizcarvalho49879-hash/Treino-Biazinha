@@ -1,0 +1,61 @@
+// node tests/app.test.js [pasta-de-saída]
+const {chromium}=require('playwright');const path=require('path');const fs=require('fs');
+const URL='file://'+path.resolve(__dirname,'../../../ficha/index.html');const OUT=process.argv[2]||path.resolve(__dirname,'out');fs.mkdirSync(OUT,{recursive:true});
+let fails=0;const ok=(c,m)=>{console.log((c?'  ✓ ':'  ✗ ')+m);if(!c)fails++};
+(async()=>{
+  const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2});
+  await ctx.addInitScript(()=>{const R=Date,base=new R('2026-11-30T18:00:00').getTime(),start=R.now();window.__off=+(sessionStorage.getItem('off')||0);window.__go=ms=>{sessionStorage.setItem('off',window.__off+ms)};
+    window.Date=class extends R{constructor(...a){super(...(a.length?a:[base+window.__off+(R.now()-start)]))}static now(){return base+window.__off+(R.now()-start)}}});
+  const p=await ctx.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!/fonts\.g/.test(m.text()))errs.push(m.text())});
+  await p.goto(URL);
+  console.log('1. Ficha');
+  ok(await p.evaluate(()=>DAYS.map(d=>allEx(d).length).join())==='11,12,12','A, B e C com todos os exercícios dos PDFs (11, 12, 12)');
+  ok(await p.evaluate(()=>nextDay())==='A','começa pelo Dia A');
+  await p.screenshot({path:OUT+'/1-treino.png',fullPage:true});
+  console.log('2. Treino A');
+  await p.click('[data-a=start]');
+  for(let i=0;i<3;i++){await p.fill(`[data-kg="supino_inc.${i}"]`,'20');await p.fill(`[data-r="supino_inc.${i}"]`,'10');await p.click(`[data-a=set][data-id=supino_inc][data-i="${i}"]`)}
+  ok(await p.isVisible('.rest'),'descanso começa ao marcar a série');
+  ok(/1:2\d|1:30/.test(await p.textContent('.rest b')),'descanso de 90 s do supino');
+  await p.click('[data-rest=x]');
+  await p.fill('[data-kg="desenv_halter.0"]','6');await p.fill('[data-r="desenv_halter.0"]','8');await p.click('[data-a=set][data-id=desenv_halter][data-i="0"]');
+  await p.fill('[data-r="prancha.0"]','30');await p.click('[data-a=set][data-id=prancha][data-i="0"]');
+  await p.click('[data-a=mob][data-id=mob_ombro5]');
+  await p.click('[data-a=cardio][data-id=bike_int]');
+  ok(await p.evaluate(()=>S.drafts.A.cardio.bike_int.min)==='10','cardio já vem com os minutos da ficha');
+  await p.screenshot({path:OUT+'/2-sessao.png',fullPage:true});
+  await p.click('[data-a=finish]');
+  let s=await p.evaluate(()=>JSON.parse(JSON.stringify(S)));
+  ok(s.hist.length===1&&s.hist[0].date==='2026-11-30'&&s.hist[0].sets.supino_inc.length===3&&s.hist[0].sets.desenv_halter.length===1,'treino salvo hoje, só com as séries marcadas');
+  ok(await p.isVisible('text=Dia A salvo!'),'confirmação');
+  ok(await p.evaluate(()=>nextDay())==='B','próximo sugerido: B');
+  console.log('3. Progressão');
+  let sg=await p.evaluate(()=>suggest(exById('supino_inc')));ok(sg&&sg.up&&sg.kg===22.5,'bateu 10 em todas com 20 kg → sugere 22,5 kg');
+  sg=await p.evaluate(()=>suggest(exById('desenv_halter')));ok(sg&&!sg.up&&/Mantenha 6 kg/.test(sg.t),'desenvolvimento 6 kg × 8 → manter e buscar +1');
+  await p.evaluate(()=>{__go(2*864e5)});await p.reload();
+  await p.click('[data-a=day][data-d=A]');
+  ok(await p.inputValue('[data-kg="supino_inc.0"]')==='22,5','no treino seguinte a carga já vem com a sugestão');
+  ok(await p.isVisible('#ex-supino_inc .last >> text=20×10, 20×10, 20×10'),'mostra a última vez');
+  ok(await p.evaluate(()=>S.drafts.A.date)==='2026-12-02','rascunho novo com a data do dia');
+  for(let i=0;i<3;i++){await p.fill(`[data-r="supino_inc.${i}"]`,i<2?'9':'8');await p.click(`[data-a=set][data-id=supino_inc][data-i="${i}"]`)}
+  await p.click('[data-a=finish]');
+  console.log('4. Evolução');
+  await p.click('#tabs [data-tab=evo]');
+  ok(await p.isVisible('text=Supino máquina inclinado')&&await p.isVisible('text=22,5 kg (+2,5)'),'supino: 20 → 22,5 kg (+2,5)');
+  ok(await p.locator('svg.spark').count()>=1,'gráfico da carga');
+  ok(await p.isVisible('text=Prancha isométrica'),'evolução do tempo da prancha');
+  const hd=p.locator('[data-hdate]').first();await hd.fill('2026-12-01');await hd.dispatchEvent('change');await p.waitForTimeout(100);
+  ok(await p.evaluate(()=>S.hist.some(h=>h.date==='2026-12-01')),'corrigir a data do treino');
+  await p.screenshot({path:OUT+'/3-evolucao.png',fullPage:true});
+  console.log('5. Ficha editável');
+  await p.click('#tabs [data-tab=ficha]');await p.click('[data-a=edit][data-k="A.3.1"]');
+  const sel='[data-ef="A.3.1.s"]';await p.fill(sel,'4');await p.locator(sel).dispatchEvent('change');await p.waitForTimeout(100);
+  ok(await p.evaluate(()=>S.plan.A.b[3][1][1].s)===4,'mudar séries do supino para 4');
+  await p.click('[data-a=addEx][data-k="A.3"]');ok(await p.evaluate(()=>S.plan.A.b[3][1].length)===6,'adicionar exercício');
+  await p.click('[data-a=resetPlan]');await p.click('[data-a=resetPlan]');ok(await p.evaluate(()=>S.plan.A.b[3][1].length)===5,'restaurar ficha original');
+  console.log('6. Layout');
+  for(const t of ['treino','evo','ficha','mais']){await p.click(`#tabs [data-tab=${t}]`);const w=await p.evaluate(()=>document.documentElement.scrollWidth);ok(w<=390,`sem rolagem lateral em ${t} (${w})`)}
+  await p.reload();ok(await p.evaluate(()=>S.hist.length)===2,'dados continuam depois de reabrir');
+  ok(!errs.length,'sem erros: '+errs.join(' | '));
+  await b.close();console.log(fails?`\n${fails} FALHA(S)`:'\nTudo certo');process.exit(fails?1:0);
+})();
