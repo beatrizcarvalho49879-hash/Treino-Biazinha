@@ -13,6 +13,8 @@ let fails=0;const ok=(c,m)=>{console.log((c?'  ✓ ':'  ✗ ')+m);if(!c)fails++}
   ok(await p.evaluate(()=>nextDay())==='A','começa pelo Dia A');
   await p.screenshot({path:OUT+'/1-treino.png',fullPage:true});
   console.log('2. Treino A');
+  await p.click('[data-a=setupOpen][data-id=supino_inc]');await p.fill('[data-su="supino_inc.assento"]','4');await p.fill('[data-su="supino_inc.encosto"]','2');await p.click('[data-a=setupOpen][data-id=""]');
+  ok(await p.isVisible('#ex-supino_inc .setup >> text=Assento 4 · Encosto 2'),'ajustes do aparelho salvos no exercício');
   await p.click('[data-a=start]');
   for(let i=0;i<3;i++){await p.fill(`[data-kg="supino_inc.${i}"]`,'20');await p.fill(`[data-r="supino_inc.${i}"]`,'10');await p.click(`[data-a=set][data-id=supino_inc][data-i="${i}"]`)}
   ok(await p.isVisible('.rest'),'descanso começa ao marcar a série');
@@ -36,19 +38,31 @@ let fails=0;const ok=(c,m)=>{console.log((c?'  ✓ ':'  ✗ ')+m);if(!c)fails++}
   await p.click('[data-a=day][data-d=A]');
   ok(await p.inputValue('[data-kg="supino_inc.0"]')==='22,5','no treino seguinte a carga já vem com a sugestão');
   ok(await p.isVisible('#ex-supino_inc .last >> text=20×10, 20×10, 20×10'),'mostra a última vez');
+  ok(await p.isVisible('#ex-supino_inc .setup >> text=Assento 4'),'ajustes continuam no treino seguinte');
   ok(await p.evaluate(()=>S.drafts.A.date)==='2026-12-02','rascunho novo com a data do dia');
   for(let i=0;i<3;i++){await p.fill(`[data-r="supino_inc.${i}"]`,i<2?'9':'8');await p.click(`[data-a=set][data-id=supino_inc][data-i="${i}"]`)}
   await p.click('[data-a=finish]');
   console.log('4. Evolução');
   await p.click('#tabs [data-tab=evo]');
+  ok(await p.locator('.cc.on').count()===2,'calendário com os 2 treinos');ok(await p.isVisible('text=Volume por semana')&&await p.isVisible('text=Força'),'volume por semana e força');
+  ok(await p.isVisible('.hi >> text=Supino máquina inclinado'),'recorde do supino na lista');
+  await p.screenshot({path:OUT+'/3a-resumo.png',fullPage:true});
+  await p.click('[data-a=evoTab][data-k=ex]');
   ok(await p.isVisible('text=Supino máquina inclinado')&&await p.isVisible('text=22,5 kg (+2,5)'),'supino: 20 → 22,5 kg (+2,5)');
   ok(await p.locator('svg.spark').count()>=1,'gráfico da carga');
   ok(await p.isVisible('text=Prancha isométrica'),'evolução do tempo da prancha');
+  await p.click('button.evo:has-text("Supino máquina inclinado")');ok(await p.locator('.tb tr').count()===3,'toque no exercício: tabela com os 2 treinos');
+  await p.click('[data-a=evoTab][data-k=hist]');
   const hd=p.locator('[data-hdate]').first();await hd.fill('2026-12-01');await hd.dispatchEvent('change');await p.waitForTimeout(100);
   ok(await p.evaluate(()=>S.hist.some(h=>h.date==='2026-12-01')),'corrigir a data do treino');
   await p.screenshot({path:OUT+'/3-evolucao.png',fullPage:true});
+  await p.click('[data-a=evoTab][data-k=corpo]');
+  await p.fill('[data-bf=d]','2026-11-30');await p.fill('[data-bf=peso]','57,2');await p.fill('[data-bf=cintura]','70');await p.click('[data-a=bodySave]');
+  await p.evaluate(()=>{S.ui.bf={d:'2026-12-02',peso:'56,8',cintura:'69'};render()});await p.click('[data-a=bodySave]');
+  ok(await p.isVisible('text=56,8 kg (-0,4)')&&await p.isVisible('text=69 cm (-1)'),'medidas: peso e cintura com a diferença');
+  await p.screenshot({path:OUT+'/4-corpo.png',fullPage:true});
   console.log('5. Ficha editável');
-  await p.click('#tabs [data-tab=ficha]');await p.click('[data-a=edit][data-k="A.3.1"]');
+  await p.click('#tabs [data-tab=ficha]');ok(await p.isVisible('text=🪑 Assento 4 · Encosto 2'),'ajustes aparecem na ficha');await p.click('[data-a=edit][data-k="A.3.1"]');
   const sel='[data-ef="A.3.1.s"]';await p.fill(sel,'4');await p.locator(sel).dispatchEvent('change');await p.waitForTimeout(100);
   ok(await p.evaluate(()=>S.plan.A.b[3][1][1].s)===4,'mudar séries do supino para 4');
   await p.click('[data-a=addEx][data-k="A.3"]');ok(await p.evaluate(()=>S.plan.A.b[3][1].length)===6,'adicionar exercício');
