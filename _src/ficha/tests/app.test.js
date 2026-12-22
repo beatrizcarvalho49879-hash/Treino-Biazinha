@@ -33,6 +33,8 @@ let fails=0;const ok=(c,m)=>{console.log((c?'  ✓ ':'  ✗ ')+m);if(!c)fails++}
   await p.click('[data-rest=x]');
   await p.fill('[data-kg="desenv_halter.0"]','6');await p.fill('[data-r="desenv_halter.0"]','8');await p.click('[data-a=set][data-id=desenv_halter][data-i="0"]');
   await p.click('[data-a=sec][data-k=car]');
+  ok(await p.inputValue('[data-ctipo=bike_int]')==='Bike','cardio vem com a máquina da ficha (Bike)');
+  await p.selectOption('[data-ctipo=bike_int]','Esteira · inclinada');
   await p.click('[data-a=cardio][data-id=bike_int]');
   ok(await p.evaluate(()=>S.drafts.A.cardio.bike_int.min)==='10','cardio já vem com os minutos da ficha');
   await p.screenshot({path:OUT+'/2-sessao.png',fullPage:true});
@@ -40,6 +42,7 @@ let fails=0;const ok=(c,m)=>{console.log((c?'  ✓ ':'  ✗ ')+m);if(!c)fails++}
   let s=await p.evaluate(()=>JSON.parse(JSON.stringify(S)));
   ok(s.hist.length===1&&s.hist[0].date==='2026-11-30'&&s.hist[0].sets.supino_inc.length===4&&s.hist[0].sets.mob_ombro5&&s.hist[0].sets.elev_frontal_iso&&s.hist[0].sets.desenv_halter.length===1,'treino salvo hoje, só com as séries marcadas');
   ok(await p.isVisible('text=Dia A salvo!'),'confirmação');
+  ok(s.hist[0].cardio.bike_int.tipo==='Esteira · inclinada','salva o cardio escolhido');
   ok(await p.evaluate(()=>nextDay())==='B','próximo sugerido: B');
   console.log('3. Progressão');
   let sg=await p.evaluate(()=>suggest(exById('supino_inc')));ok(sg&&sg.up&&sg.kg===22.5,'bateu 10 em todas com 20 kg → sugere 22,5 kg');
@@ -47,6 +50,7 @@ let fails=0;const ok=(c,m)=>{console.log((c?'  ✓ ':'  ✗ ')+m);if(!c)fails++}
   await p.evaluate(()=>{__go(2*864e5)});await p.waitForTimeout(250);await p.reload();
   await p.click('[data-a=day][data-d=A]');
   await p.click('[data-a=sec][data-k=mus]');
+  ok(await p.evaluate(()=>cTipo(draft('A'),exById('bike_int')))==='Esteira · inclinada','no próximo treino lembra o cardio escolhido');
   ok(await p.inputValue('[data-kg="supino_inc.0"]')==='22,5','no treino seguinte a carga já vem com a sugestão');
   ok(await p.isVisible('#ex-supino_inc .last >> text=20×10, 20×10, 20×10, 20×10'),'mostra a última vez');
   ok(await p.isVisible('#ex-supino_inc .setup >> text=Assento 4'),'ajustes continuam no treino seguinte');
@@ -55,6 +59,7 @@ let fails=0;const ok=(c,m)=>{console.log((c?'  ✓ ':'  ✗ ')+m);if(!c)fails++}
   await p.click('[data-a=finish]');
   console.log('4. Evolução');
   await p.click('#tabs [data-tab=evo]');
+  ok(await p.isVisible('text=Cardio nos últimos 30 dias: Esteira · inclinada 10 min'),'resumo de minutos por tipo de cardio');
   ok(await p.locator('.cc.on').count()===2,'calendário com os 2 treinos');ok(await p.isVisible('text=Volume por semana')&&await p.isVisible('text=Força'),'volume por semana e força');
   ok(await p.isVisible('.hi >> text=Supino máquina inclinado'),'recorde do supino na lista');
   await p.screenshot({path:OUT+'/3a-resumo.png',fullPage:true});
@@ -88,14 +93,23 @@ let fails=0;const ok=(c,m)=>{console.log((c?'  ✓ ':'  ✗ ')+m);if(!c)fails++}
   await p.click('[data-a=finish]');
   s=await p.evaluate(()=>JSON.parse(JSON.stringify(S)));const hb=s.hist.find(h=>h.day==='B');
   ok(hb&&hb.date==='2026-12-01'&&hb.sets.extensora[0].kg2==='25'&&hb.sets.extensora[0].r2==='7','treino salvo na data escolhida, com o drop set');
+  console.log('5c. Último treino feito');
+  await p.click('#tabs [data-tab=treino]');
+  ok(await p.isVisible('.lastw >> text=Dia B · ter 01/12'),'mostra o último treino feito (Dia B, 01/12)');
+  await p.click('[data-a=qOpen]');await p.click('[data-a=qDay][data-d=C]');
+  const qd=p.locator('[data-qdate]');await qd.fill('2026-12-02');await qd.dispatchEvent('change');
+  await p.click('[data-a=qSave]');
+  ok(await p.isVisible('.lastw >> text=Dia C · qua 02/12')&&await p.isVisible('.lastw >> text=registrado sem cargas'),'registrar treino feito fora do app atualiza o último feito');
+  ok(await p.evaluate(()=>nextDay())==='A'&&await p.isVisible('.seq >> text=próximo A'),'sequência A → B → C e próximo A');
+  await p.screenshot({path:OUT+'/7-ultimo.png'});
   console.log('6. Layout');
   for(const t of ['treino','evo','ficha','mais']){await p.click(`#tabs [data-tab=${t}]`);const w=await p.evaluate(()=>document.documentElement.scrollWidth);ok(w<=390,`sem rolagem lateral em ${t} (${w})`)}
-  await p.reload();ok(await p.evaluate(()=>S.hist.length)===3,'dados continuam depois de reabrir');
+  await p.reload();ok(await p.evaluate(()=>S.hist.length)===4,'dados continuam depois de reabrir');
   console.log('7. Quem já tinha a ficha antiga');
   const p2=await ctx.newPage();p2.on('pageerror',e=>errs.push(e.message));await p2.goto(URL);
   await p2.evaluate(()=>{window.save=()=>{};const o=JSON.parse(localStorage.getItem('ficha-bia-v1'));delete o.planV;o.plan.A.b=[["Velho",[{id:"supino_inc",n:"Supino",t:"carga",s:3,lo:8,hi:10}]]];o.hist.push({id:1,t:1,date:'2026-11-20',day:'C',sets:{prancha_lat:[{r:'20'}]},cardio:{},notes:{}});localStorage.setItem('ficha-bia-v1',JSON.stringify(o))});
   await p2.reload();
-  ok(await p2.evaluate(()=>S.planV===2&&allEx('A').length===12&&S.hist.length===4&&S.setup.supino_inc.assento==='4'),'ficha trocada pela nova; histórico e ajustes mantidos');
+  ok(await p2.evaluate(()=>S.planV===2&&allEx('A').length===12&&S.hist.length===5&&S.setup.supino_inc.assento==='4'),'ficha trocada pela nova; histórico e ajustes mantidos');
   await p2.click('#tabs [data-tab=treino]');ok(await p2.isVisible('text=Ficha nova'),'avisa que a ficha mudou');await p2.screenshot({path:OUT+'/6-aviso.png'});await p2.click('[data-a=closeNotice]');ok(!(await p2.isVisible('text=Ficha nova')),'aviso some ao tocar em Entendi');
   await p2.click('#tabs [data-tab=evo]');await p2.click('[data-a=evoTab][data-k=hist]');
   ok(await p2.isVisible('text=Prancha isométrica lateral baixa'),'exercício que saiu da ficha continua com nome no histórico');

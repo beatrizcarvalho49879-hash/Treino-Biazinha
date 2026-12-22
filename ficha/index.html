@@ -112,6 +112,23 @@ section{display:flex;flex-direction:column;gap:14px;padding-block:6px}
 .rest b{font-family:var(--f-d);font-size:26px;font-weight:400}
 .rest.go{background:var(--org)}
 .rest button{border:2px solid var(--on-paper);background:transparent;padding:4px 8px;font-weight:800;font-size:12px}
+.ctp{display:grid;gap:4px;font-family:var(--f-t);font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.ctp select{font:inherit;font-family:var(--f-b,inherit);font-size:16px;font-weight:700;padding:8px;border:2px solid var(--on-paper);background:#fff;color:var(--on-paper)}
+.lastw{border:3px solid var(--teal);padding:10px 12px;display:grid;gap:8px;background:var(--ink2)}
+.lastw .lbl{font-family:var(--f-d);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--teal)}
+.lw{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
+.lw strong{display:block;font-size:16px}
+.lw small{font-size:12.5px;color:var(--dim)}
+.dl{font-family:var(--f-d);font-weight:400;font-size:40px;line-height:1;width:52px;height:52px;display:grid;place-items:center;color:var(--on-paper)}
+.dA{background:var(--org)}.dB{background:var(--teal)}.dC{background:var(--pink)}
+.seq{font-family:var(--f-t);font-size:13px;color:var(--dim)}
+.seq span{display:inline-block;min-width:22px;text-align:center;color:var(--on-paper);font-weight:700;opacity:.75}
+.seq span.now{opacity:1;outline:2px solid var(--fg)}
+.seq b{color:var(--fg)}
+.quick{display:grid;gap:8px}
+.quick .mini.on{background:var(--org);color:var(--on-paper);border-color:var(--org)}
+.quick input[type=date]{background:transparent;border:1.5px solid var(--line);color:var(--fg);padding:4px 6px}
+.lastw>.mini{justify-self:start}
 .done-card{background:var(--teal);color:var(--on-paper);padding:14px;box-shadow:5px 5px 0 var(--org);display:grid;gap:6px}
 .done-card h3{font-family:var(--f-d);font-weight:400;font-size:26px;text-transform:uppercase}
 
@@ -263,6 +280,11 @@ const SECS=[["mob","Mobilidade"],["mus","Musculação"],["car","Cardio"]];
 /* nomes de exercícios que saíram da ficha, para o histórico continuar legível */
 const OLD_NAMES={deadbug:"Abdominal dead bug",prancha:"Prancha isométrica",abd_lateral:"Abdução em decúbito lateral",prancha_lat:"Prancha isométrica lateral baixa"};
 const DAYS=["A","B","C"];
+/* cardio: você escolhe a máquina na hora; o app lembra a última escolha de cada cardio */
+const CARDIO_OPTS=["Bike","Elíptico","Esteira · caminhada","Esteira · inclinada","Esteira · corrida","Escada","Remo","Transport","Corda","Caminhada na rua","Outro"];
+const cardioDefault=e=>{for(const h of S.hist.slice().sort((a,b)=>a.date<b.date?1:-1))if(h.cardio&&h.cardio[e.id]&&h.cardio[e.id].tipo)return h.cardio[e.id].tipo;
+  return /bike/i.test(e.n)?"Bike":/el[ií]ptico/i.test(e.n)?"Elíptico":/esteira/i.test(e.n)?"Esteira · caminhada":"Outro"};
+const cTipo=(d,e)=>(d.cardio[e.id]&&d.cardio[e.id].tipo)||cardioDefault(e);
 const TIPO={carga:"carga",reps:"repetições",tempo:"tempo",mob:"mobilidade",cardio:"cardio"};
 
 /* =====================================================================
@@ -351,7 +373,7 @@ function finish(day){
       if(ok.length){const p=prevSets(e.id),best=S.hist.filter(h=>h.sets[e.id]).map(h=>topKg(h.sets[e.id])).filter(v=>v!=null),now=topKg(ok);
         if(now!=null&&best.length&&now>Math.max(...best))prs.push(`${e.n}: ${fmt(now)} kg`);
         sets[e.id]=ok;n+=ok.length;vol+=ok.reduce((a,x)=>a+(num(x.kg)||0)*(e.t==="tempo"?0:num(x.r))+(num(x.kg2)||0)*(num(x.r2)||0),0)}}
-    if(e.t==="cardio"&&d.cardio[e.id]&&d.cardio[e.id].ok)cardio[e.id]={min:num(d.cardio[e.id].min)||0,obs:d.cardio[e.id].obs||""};
+    if(e.t==="cardio"&&d.cardio[e.id]&&d.cardio[e.id].ok)cardio[e.id]={min:num(d.cardio[e.id].min)||0,obs:d.cardio[e.id].obs||"",tipo:cTipo(d,e)};
     if(e.t==="mob"&&d.done[e.id])sets[e.id]=[{r:"ok"}];
   });
   if(!n&&!Object.keys(cardio).length){flash={t:"Nada para salvar",m:"Marque ✓ nas séries que você fez (com as repetições)."};return}
@@ -370,9 +392,25 @@ function celebrate(){const f=document.createElement("div");f.className="flashbg"
 function hello(){const nd=nextDay(),wk=S.hist.filter(h=>h.date>=addDays(today(),-6)).length;
   $("#hello").innerHTML=`${["DOM","SEG","TER","QUA","QUI","SEX","SÁB"][new Date().getDay()]} ${dmy(today())} · próximo: <b>Dia ${nd}</b> · ${wk} treino${wk===1?"":"s"} nos últimos 7 dias`}
 
+const WD=["dom","seg","ter","qua","qui","sex","sáb"];
+const ago=d=>{const n=dayDiff(d,today());return n<=0?"hoje":n===1?"ontem":`há ${n} dias`};
+function lastCard(){
+  const H=S.hist.slice().sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.t-a.t),x=H[0],q=S.ui.quick;
+  let h=`<div class="lastw"><p class="lbl">Último treino feito</p>`;
+  if(x){const nx=Object.values(x.sets).reduce((a,v)=>a+(v[0]&&v[0].r==="ok"?0:v.length),0);
+    h+=`<div class="lw"><b class="dl d${x.day}">${x.day}</b><div><strong>Dia ${x.day} · ${WD[new Date(x.date+"T12:00").getDay()]} ${dmy(x.date)} · ${ago(x.date)}</strong>
+      <small>${esc(S.plan[x.day]?S.plan[x.day].n:"")}${x.quick?" · registrado sem cargas":nx?` · ${nx} séries`:""}${x.dur?` · ${x.dur} min`:""}</small></div></div>
+      <p class="seq">Sequência: ${H.slice(0,6).reverse().map((y,i,a)=>`<span class="d${y.day}${i===a.length-1?" now":""}">${y.day}</span>`).join(" → ")} → <b>próximo ${nextDay()}</b></p>`}
+  else h+=`<p class="sub">Nenhum treino registrado ainda.</p>`;
+  h+=q?`<div class="quick"><p class="sub">Fez um treino e não anotou no app? Registre aqui para a sequência ficar certa:</p>
+      <div class="row">${DAYS.map(k=>`<button class="mini ${q.day===k?"on":""}" type="button" data-a="qDay" data-d="${k}">Dia ${k}</button>`).join("")}<input type="date" value="${q.date}" max="${today()}" data-qdate="1" aria-label="Data"></div>
+      <div class="row"><button class="btn org" type="button" data-a="qSave">Registrar Dia ${q.day}</button><button class="mini" type="button" data-a="qOpen">cancelar</button></div></div>`
+    :`<button class="mini" type="button" data-a="qOpen">+ registrar treino feito fora do app</button>`;
+  return h+`</div>`}
 function vTreino(){
   const day=S.ui.day||nextDay(),nd=nextDay();
   let h=`<div class="days" role="group" aria-label="Dia do treino">${DAYS.map(k=>{const ld=lastDone(k);return `<button type="button" data-a="day" data-d="${k}" aria-pressed="${day===k}"><b>${k}</b><small>${esc(S.plan[k].n)}</small><span class="nx">${k===nd?"próximo · ":""}${ld?"último "+dmy(ld):"ainda não feito"}</span></button>`}).join("")}</div>`;
+  h=lastCard()+h;
   if(flash)h+=`<div class="done-card"><h3>${esc(flash.t)}</h3><p>${esc(flash.m)}</p><div class="row"><button class="btn" type="button" data-a="closeFlash">Fechar</button></div></div>`;
   if(S.notice)h+=`<div class="done-card"><h3>Ficha nova</h3><p>${esc(S.notice)}</p><div class="row"><button class="btn" type="button" data-a="closeNotice">Entendi</button></div></div>`;
   const d=draft(day),L=allEx(day),done=L.filter(e=>exDone(d,e)).length;
@@ -382,7 +420,7 @@ function vTreino(){
     <div class="row">${!d.start?`<button class="btn org" type="button" data-a="start">Iniciar</button>`:d.pauseAt?`<button class="btn org" type="button" data-a="resume">Retomar</button>`:`<button class="btn" type="button" data-a="pause">Pausar</button>`}</div></div>
     <div class="prog" role="img" aria-label="${done} de ${L.length} exercícios"><i style="width:${done/L.length*100}%"></i></div>`;
   h+=`<div class="secs" role="tablist">${SECS.map(([k,l])=>{const [a,b]=secDone(k);return `<button type="button" role="tab" data-a="sec" data-k="${k}" aria-selected="${sec===k}" class="${a===b&&b?"full":""}"><b>${l}</b><small>${a}/${b}${a===b&&b?" ✓":""}</small></button>`}).join("")}</div>`;
-  if(sec==="car")h+=`<p class="sub">O aquecimento na bike vem antes de tudo; o outro cardio, no fim. Concluir o treino não depende do cardio.</p>`;
+  if(sec==="car")h+=`<p class="sub">O aquecimento vem antes de tudo; o outro cardio, no fim. Escolha a máquina em "Cardio de hoje" (o app lembra a última). Concluir o treino não depende do cardio.</p>`;
   if(sec==="mob")h+=`<p class="sub">Faça antes da musculação. Só marque quando terminar.</p>`;
   for(let i=0;i<X.length;i++){const e=X[i];
     if(e.cj){const G=X.slice(i).filter((x,k,a)=>x.cj===e.cj&&a.slice(0,k).every(y=>y.cj===e.cj));
@@ -398,8 +436,8 @@ function card(day,d,e,isCur,cjTag){
   const st=exDone(d,e),p=prevSets(e.id),sg=suggest(e),rx=e.rx||`${e.s} × ${e.lo===e.hi?e.lo:e.lo+" a "+e.hi}${e.t==="tempo"?'"':""}`;
   let body="";
   if(e.t==="mob")body=`<div class="row"><button class="ck ${d.done[e.id]?"on":""}" type="button" data-a="mob" data-id="${e.id}" aria-label="Feito">${d.done[e.id]?"✓":""}</button><span>${d.done[e.id]?"Feito":"Toque quando fizer"}</span></div>`;
-  else if(e.t==="cardio"){const c=d.cardio[e.id]||{};
-    body=`<div class="set t2"><span class="n">⏱</span><div><input inputmode="numeric" placeholder="minutos" value="${esc(c.min||"")}" data-cmin="${e.id}" aria-label="Minutos"><div class="unit">minutos</div></div><button class="ck ${c.ok?"on":""}" type="button" data-a="cardio" data-id="${e.id}" aria-label="Feito">${c.ok?"✓":""}</button></div>
+  else if(e.t==="cardio"){const c=d.cardio[e.id]||{},tp=cTipo(d,e);
+    body=`<label class="ctp">Cardio de hoje<select data-ctipo="${e.id}" aria-label="Tipo de cardio">${CARDIO_OPTS.map(o=>`<option ${o===tp?"selected":""}>${o}</option>`).join("")}</select></label>`+`<div class="set t2"><span class="n">⏱</span><div><input inputmode="numeric" placeholder="minutos" value="${esc(c.min||"")}" data-cmin="${e.id}" aria-label="Minutos"><div class="unit">minutos</div></div><button class="ck ${c.ok?"on":""}" type="button" data-a="cardio" data-id="${e.id}" aria-label="Feito">${c.ok?"✓":""}</button></div>
       <input class="note" placeholder="observação (ex.: carga 8, 140 bpm)" value="${esc(c.obs||"")}" data-cobs="${e.id}">`}
   else{const sets=d.sets[e.id]||[],withKg=e.t==="carga"||e.kg,t=e.t==="tempo";
     const dropRow=(x,i)=>e.drop?`<div class="set drop"><span class="n">↓</span><div><input inputmode="decimal" placeholder="kg leve" value="${esc(x.kg2||"")}" data-kg2="${e.id}.${i}" aria-label="Carga mais leve série ${i+1}"><div class="unit">kg (−20 a 30%)</div></div><div><input inputmode="numeric" placeholder="${e.lo}" value="${esc(x.r2||"")}" data-r2="${e.id}.${i}" aria-label="Repetições com a carga leve série ${i+1}"><div class="unit">repetições</div></div><span></span></div>`:"";
@@ -431,6 +469,8 @@ function vEvo(){
   const week=H.filter(h=>h.date>=mon).length,month=H.filter(h=>h.date.slice(0,7)===t.slice(0,7)).length;
   const cardMin=H.filter(h=>h.date>=mon).reduce((a,h)=>a+Object.values(h.cardio||{}).reduce((x,c)=>x+(c.min||0),0),0);
   let h=`<div class="stats"><div class="stat"><b>${week}</b><span>treinos nesta semana (meta: 3)</span></div><div class="stat"><b>${month}</b><span>treinos no mês</span></div><div class="stat"><b>${cardMin}</b><span>min de cardio na semana</span></div></div>
+    ${(()=>{const m={},m0=addDays(today(),-29);H.filter(h=>h.date>=m0).forEach(h=>Object.entries(h.cardio||{}).forEach(([id,c])=>{const k=c.tipo||(/bike/.test(id)?"Bike":/elip/.test(id)?"Elíptico":"Outro");m[k]=(m[k]||0)+(c.min||0)}));
+      const L=Object.entries(m).filter(([,v])=>v).sort((a,b)=>b[1]-a[1]);return L.length?`<p class="sub">Cardio nos últimos 30 dias: ${L.map(([k,v])=>`<b>${esc(k)}</b> ${v} min`).join(" · ")}</p>`:""})()}
     <div class="chips">${[["resumo","Resumo"],["ex","Exercícios"],["corpo","Corpo"],["hist","Histórico"]].map(([k,l])=>`<button type="button" class="chip" data-a="evoTab" data-k="${k}" aria-pressed="${tab===k}">${l}</button>`).join("")}</div>`;
   if(tab==="corpo")return `<section>${h}${vCorpo()}</section>`;
   if(!H.length)return `<section>${h}<div class="empty">Conclua o primeiro treino para começar a ver a evolução.</div></section>`;
@@ -462,10 +502,11 @@ function vEvo(){
       if(rows)h+=`<p class="blk">Dia ${day}</p>${rows}`});
   }
   if(tab==="hist")h+=`<p class="sub">Se algum treino ficou com a data errada, toque na data e corrija.</p><div class="hist">${H.slice().reverse().slice(0,40).map(x=>{
-    const L=Object.entries(x.sets).filter(([,s])=>s[0]&&s[0].r!=="ok").map(([id,s])=>{const e=exById(id);return `${esc(e?e.n:id)}: ${s.map(v=>setTxt(e,v)).join(", ")}`}).join(" · ");
-    const C=Object.entries(x.cardio||{}).map(([id,c])=>`${esc((exById(id)||{n:id}).n)} ${c.min} min`).join(" · ");
+    let L2;const L=Object.entries(x.sets).filter(([,s])=>s[0]&&s[0].r!=="ok").map(([id,s])=>{const e=exById(id);return `${esc(e?e.n:id)}: ${s.map(v=>setTxt(e,v)).join(", ")}`}).join(" · ");
+    if(x.quick&&!L)L2="registrado sem cargas";else L2="";
+    const C=Object.entries(x.cardio||{}).map(([id,c])=>`${esc(c.tipo||(exById(id)||{n:id}).n)}${/aq/.test(id)?" (aquecimento)":""} ${c.min} min`).join(" · ");
     const N=Object.entries(x.notes||{}).filter(([,v])=>v).map(([id,v])=>`📝 ${esc((exById(id)||{n:id}).n)}: ${esc(v)}`).join(" · ");
-    return `<div class="hi"><div class="h"><b>Dia ${x.day} · ${dmy(x.date)}${x.dur?` · ${x.dur} min`:""}</b><span class="row"><input type="date" value="${x.date}" max="${t}" data-hdate="${x.id}" aria-label="Corrigir data"><button class="mini" type="button" data-a="delHist" data-id="${x.id}" style="color:var(--pink)">${S.ui.confirm==="h"+x.id?"Confirmar":"Apagar"}</button></span></div><div class="d">${L}${C?" · "+C:""}</div>${N?`<div class="d">${N}</div>`:""}</div>`}).join("")}</div>`;
+    return `<div class="hi"><div class="h"><b>Dia ${x.day} · ${dmy(x.date)}${x.dur?` · ${x.dur} min`:""}</b><span class="row"><input type="date" value="${x.date}" max="${t}" data-hdate="${x.id}" aria-label="Corrigir data"><button class="mini" type="button" data-a="delHist" data-id="${x.id}" style="color:var(--pink)">${S.ui.confirm==="h"+x.id?"Confirmar":"Apagar"}</button></span></div><div class="d">${L||L2}${C?" · "+C:""}</div>${N?`<div class="d">${N}</div>`:""}</div>`}).join("")}</div>`;
   return `<section>${h}</section>`;
 }
 function vCorpo(){
@@ -543,8 +584,10 @@ $("#view").addEventListener("input",e=>{const t=e.target,day=S.ui.day||nextDay()
   if(t.dataset.kg||t.dataset.r){const [id,i]=(t.dataset.kg||t.dataset.r).split(".");const x=draft(day).sets[id][+i];x[t.dataset.kg?"kg":"r"]=t.value;
     if(t.dataset.kg&&exById(id).drop&&num(t.value)){x.kg2=fmt(Math.round(num(t.value)*0.75*2)/2);const k2=document.querySelector(`[data-kg2="${id}.${i}"]`);if(k2)k2.value=x.kg2}save();return}
   if(t.dataset.kg2||t.dataset.r2){const [id,i]=(t.dataset.kg2||t.dataset.r2).split(".");draft(day).sets[id][+i][t.dataset.kg2?"kg2":"r2"]=t.value;save();return}
+  if(t.dataset.qdate){if(S.ui.quick&&t.value&&t.value<=today())S.ui.quick.date=t.value;return}
   if(t.dataset.ddate){const d=draft(day);if(t.value&&t.value<=today()){d.date=t.value;d.dateSet=t.value!==today();save(true)}return}
   if(t.dataset.cmin){const c=draft(day).cardio;(c[t.dataset.cmin]=c[t.dataset.cmin]||{}).min=t.value;save();return}
+  if(t.dataset.ctipo){const c=draft(day).cardio;(c[t.dataset.ctipo]=c[t.dataset.ctipo]||{}).tipo=t.value;save();return}
   if(t.dataset.cobs){const c=draft(day).cardio;(c[t.dataset.cobs]=c[t.dataset.cobs]||{}).obs=t.value;save();return}
   if(t.dataset.note){draft(day).notes[t.dataset.note]=t.value;save();return}
   if(t.dataset.su){const [id,k]=t.dataset.su.split(".");(S.setup[id]=S.setup[id]||{})[k]=t.value.trim();save();return}
@@ -568,6 +611,10 @@ $("#view").addEventListener("click",e=>{
     case "sec":S.ui.sec=b.dataset.k;save();render();{const el=document.querySelector(".secs");if(el)el.scrollIntoView()}return;
     case "hOpen":S.ui.hOpen=S.ui.hOpen===b.dataset.id?null:b.dataset.id;break;
     case "closeNotice":S.notice=null;break;
+    case "qOpen":S.ui.quick=S.ui.quick?null:{day:nextDay(),date:today()};break;
+    case "qDay":S.ui.quick.day=b.dataset.d;break;
+    case "qSave":{const q=S.ui.quick;S.hist.push({id:Date.now(),t:Date.now(),date:q.date,day:q.day,sets:{},cardio:{},notes:{},quick:1});S.ui.quick=null;S.ui.day=null;
+      flash={t:`Dia ${q.day} registrado`,m:`Feito em ${dmy(q.date)}. O próximo sugerido agora é o Dia ${nextDay()}.`};save(true);break}
     case "closeFlash":flash=null;break;
     case "start":{const d=draft(day);d.start=Date.now();if(!d.dateSet)d.date=today();break}
     case "pause":{const d=draft(day);d.pauseAt=Date.now();break}
